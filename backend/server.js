@@ -29,6 +29,16 @@ const NODE_ENV = process.env.NODE_ENV || "development";
 // ─── Start Server ─────────────────────────────────────────────────────────────
 const startServer = async () => {
   try {
+    if (!process.env.JWT_SECRET) {
+      throw new Error("JWT_SECRET is not defined in environment variables.");
+    }
+    if (
+      NODE_ENV === "production" &&
+      (process.env.JWT_SECRET.length < 32 || /change_this/i.test(process.env.JWT_SECRET))
+    ) {
+      throw new Error("Refusing to start in production with a default or weak JWT_SECRET.");
+    }
+
     // Step 2: Connect to MongoDB Atlas first
     await connectDB();
 

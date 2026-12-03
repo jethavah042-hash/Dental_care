@@ -47,18 +47,32 @@
 ```
 Dental_Care/
 ├── backend/          ← Node.js + Express REST API
-│   ├── config/       ← MongoDB connection
-│   ├── controllers/  ← Route handlers
-│   ├── middleware/   ← Auth, error handling
-│   ├── models/       ← Mongoose schemas
-│   ├── routes/       ← API route definitions
-│   ├── services/     ← Business logic
-│   ├── utils/        ← Helper functions
-│   ├── validators/   ← Request validators
+│   ├── config/       ← MongoDB Atlas connection & DNS SRV setup
+│   ├── controllers/  ← Route handlers (Auth, Patients, Dentists, Appointments, Services, Treatments)
+│   ├── docs/         ← Phase 7 clinical API, DB design, security & testing documentation
+│   ├── middleware/   ← JWT auth, RBAC & sanitized error handling
+│   ├── models/       ← Mongoose schemas & atomic counters
+│   ├── routes/       ← Express API route definitions
+│   ├── scripts/      ← Automated unit, integration, API & workflow test suites
+│   ├── services/     ← Transactional business logic
+│   ├── utils/        ← JWT helper, FDI tooth numbering & status transitions
+│   ├── validators/   ← Express-validator request schemas
 │   ├── app.js
 │   └── server.js
-└── frontend/         ← React.js (Coming soon)
+└── frontend/         ← React.js (Upcoming)
 ```
+
+---
+
+## 📚 Phase 7 Clinical Documentation
+
+* [Phase 7 Clinical Management Overview, RBAC, Workflow, Status Transitions & Frontend Guide](backend/docs/phase7-treatment-management.md)
+* [Treatment Management API Reference (19 Endpoints)](backend/docs/treatment-api.md)
+* [Dental Chart API Reference (9 Endpoints & 52-Tooth FDI System)](backend/docs/dental-chart-api.md)
+* [Treatment Session API Reference (8 Endpoints, Finalization & Amendments)](backend/docs/treatment-session-api.md)
+* [Phase 7 Database Design & Mermaid ER Diagram](backend/docs/phase7-database-design.md)
+* [Phase 7 Security Architecture & Limitations](backend/docs/phase7-security.md)
+* [Phase 7 Testing & Verification Report (`182/182` Test Groups, `36/36` Endpoints)](backend/docs/phase7-testing.md)
 
 ---
 
@@ -66,7 +80,7 @@ Dental_Care/
 
 ### Prerequisites
 - Node.js >= 18.x
-- MongoDB Atlas account
+- MongoDB Atlas account (replica set with transaction support)
 - npm
 
 ### Backend Setup
@@ -81,21 +95,30 @@ npm install
 
 # 3. Configure environment variables
 cp .env.example .env
-# Edit .env and add your MongoDB Atlas URI
+# Edit .env and add your MongoDB Atlas URIs and JWT_SECRET
 
 # 4. Start development server
 npm run dev
+
+# 5. Run Phase 7 comprehensive test suite (uses MONGODB_URI_TEST -> dental_care_test)
+npm test
 ```
 
 ---
 
 ## 🌐 API Endpoints
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/health` | Server health check |
-
-> More endpoints will be added in upcoming phases.
+| Module | Base Path | Endpoints / Description |
+|--------|-----------|-------------------------|
+| Health | `/api/health` | `GET /api/health` — Server and MongoDB connectivity check |
+| Auth & Users | `/api/auth` | Registration, login, profile & password management |
+| Patients | `/api/patients` | Patient profile registration & clinical metadata |
+| Dentists | `/api/dentists` | Dentist profiles, schedules & assignments |
+| Appointments | `/api/appointments` | Transactional booking, slot reservations (`Asia/Kolkata`) & status transitions |
+| Dental Services | `/api/dental-services`, `/api/service-categories` | Service catalogue, pricing (`INR`) & categories |
+| Treatment Management | `/api/treatments` | 19 endpoints — see [Treatment API Docs](backend/docs/treatment-api.md) |
+| Dental Charts | `/api/dental-charts` | 9 endpoints — see [Dental Chart API Docs](backend/docs/dental-chart-api.md) |
+| Treatment Sessions | `/api/treatment-sessions` | 8 endpoints — see [Treatment Session API Docs](backend/docs/treatment-session-api.md) |
 
 ---
 
@@ -104,12 +127,15 @@ npm run dev
 Copy `backend/.env.example` to `backend/.env` and configure:
 
 ```env
-PORT=5000
+PORT=5002
 NODE_ENV=development
 MONGODB_URI=your_mongodb_atlas_connection_string
+MONGODB_URI_TEST=your_mongodb_atlas_test_connection_string
 JWT_SECRET=your_jwt_secret_key
 JWT_EXPIRES_IN=7d
 CLIENT_URL=http://localhost:5173
+TRUST_PROXY=false
+APPOINTMENT_SLOT_MINUTES=30
 ```
 
 ---
@@ -117,13 +143,13 @@ CLIENT_URL=http://localhost:5173
 ## 📦 Development Phases
 
 - [x] **Phase 1** – Backend Foundation (server, DB connection, health API)
-- [ ] **Phase 2** – Authentication (register, login, JWT, password reset)
-- [ ] **Phase 3** – Frontend UI Foundation
-- [ ] **Phase 4** – Patient & User Management
-- [ ] **Phase 5** – Services & Schedules
-- [ ] **Phase 6** – Appointments
-- [ ] **Phase 7** – Clinical Workflow (Treatments, Prescriptions)
-- [ ] **Phase 8** – Billing & Payments
+- [x] **Phase 2** – Authentication (register, login, HS256 JWT, RBAC, password management)
+- [x] **Phase 3** – Patient Management
+- [x] **Phase 4** – Dentist Management & Schedules
+- [x] **Phase 5** – Appointment Management (transactional slot reservations)
+- [x] **Phase 6** – Dental Services & Categories Management
+- [x] **Phase 7** – Clinical Workflow (Treatments, FDI Dental Charts, Treatment Sessions, Security & Documentation)
+- [ ] **Phase 8** – Billing & Payments / Frontend Integration
 - [ ] **Phase 9** – Notifications & Reports
 - [ ] **Phase 10** – QA & Deployment
 
@@ -132,10 +158,12 @@ CLIENT_URL=http://localhost:5173
 ## 🔒 Security
 
 - Passwords hashed with **bcryptjs**
-- JWT-based authentication
-- **Helmet.js** for HTTP security headers
-- **CORS** restricted to frontend origin
-- **Rate limiting** on all API routes
+- `HS256` JWT authentication with server-side DB user & active-status checks (`authMiddleware.js`)
+- Record-level authorization & role-based response projection (IDOR prevention, released-only patient snapshots)
+- **Helmet.js** HTTP security headers, **CORS** restricted to `CLIENT_URL`, validated `TRUST_PROXY` (defaults to `false`)
+- Payload safety inspection (blocks NoSQL `$` operators, null bytes, prototype keys, nesting depth `> 20`)
+- Global `/api` and authentication `/api/auth/login` + `/api/auth/register` **rate limiting**
+- MongoDB transactions, optimistic concurrency (`version`), append-only audit/revision logs & `bulkWrite` guards
 - `.env` excluded from Git — never commit secrets
 
 ---

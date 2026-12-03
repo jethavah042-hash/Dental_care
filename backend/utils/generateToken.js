@@ -21,11 +21,19 @@ const jwt = require("jsonwebtoken");
  * @returns {string}         - signed JWT string
  */
 const generateToken = (payload) => {
-  if (!process.env.JWT_SECRET) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
     throw new Error("JWT_SECRET is not defined in environment variables.");
   }
+  if (
+    process.env.NODE_ENV === "production" &&
+    (secret.length < 32 || /change_this/i.test(secret))
+  ) {
+    throw new Error("Insecure JWT_SECRET is not permitted in production.");
+  }
 
-  return jwt.sign(payload, process.env.JWT_SECRET, {
+  return jwt.sign(payload, secret, {
+    algorithm: "HS256",
     expiresIn: process.env.JWT_EXPIRES_IN || "7d",
   });
 };

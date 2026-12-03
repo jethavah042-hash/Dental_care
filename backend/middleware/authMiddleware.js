@@ -24,6 +24,7 @@
  */
 
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 const User = require("../models/User");
 
 // ─── protect ─────────────────────────────────────────────────────────────────
@@ -34,12 +35,37 @@ const User = require("../models/User");
  */
 const protect = async (req, res, next) => {
   try {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      return res.status(500).json({
+        success: false,
+        message: "Authentication configuration error.",
+      });
+    }
+    if (
+      process.env.NODE_ENV === "production" &&
+      (secret.length < 32 || /change_this/i.test(secret))
+    ) {
+      return res.status(500).json({
+        success: false,
+        message: "Authentication configuration error.",
+      });
+    }
+
     let token;
 
-    // Read token from Authorization header
+    // Safe Authorization header parsing: require exact "Bearer <token>" structure
     const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.split(" ")[1];
+    if (typeof authHeader === "string") {
+      const parts = authHeader.trim().split(/\s+/);
+      if (parts.length === 2 && parts[0] === "Bearer" && parts[1]) {
+        token = parts[1];
+      } else if (parts[0] && parts[0].toLowerCase() === "bearer") {
+        return res.status(401).json({
+          success: false,
+          message: "Invalid authorization header format.",
+        });
+      }
     }
 
     // No token provided
@@ -50,10 +76,10 @@ const protect = async (req, res, next) => {
       });
     }
 
-    // Verify token signature and expiry
+    // Verify token signature, expiry, and restrict allowed algorithm to HS256
     let decoded;
     try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
+      decoded = jwt.verify(token, secret, { algorithms: ["HS256"] });
     } catch (jwtError) {
       if (jwtError.name === "TokenExpiredError") {
         return res.status(401).json({
@@ -67,7 +93,14 @@ const protect = async (req, res, next) => {
       });
     }
 
-    // Fetch user from DB (do NOT use token data directly for user info)
+    if (!decoded || typeof decoded !== "object" || !mongoose.Types.ObjectId.isValid(decoded.id)) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid token payload.",
+      });
+    }
+
+    // Fetch user from DB (do NOT use token data directly for user info or role)
     // password excluded via select:false on schema
     const user = await User.findById(decoded.id).select("-password");
 

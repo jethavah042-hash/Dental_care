@@ -24,12 +24,40 @@ const notFound = (req, res, next) => {
 
 // ─── Global Error Handler ────────────────────────────────────────────────────
 const errorHandler = (err, req, res, next) => {
-  // Sometimes Express sets status 200 even on errors — fix it
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  let statusCode = err.statusCode || err.status || (res.statusCode === 200 ? 500 : res.statusCode);
+  let message = err.message || "Internal Server Error";
+
+  if (err.type === "entity.parse.failed") {
+    statusCode = 400;
+    message = "Invalid JSON request payload.";
+  } else if (err.name === "CastError") {
+    statusCode = 400;
+    message = `Invalid ${err.path || "resource"} identifier.`;
+  } else if (err.name === "ValidationError") {
+    statusCode = 400;
+    const details = Object.values(err.errors || {}).map((item) => item.message).filter(Boolean);
+    message = details.length ? details.join("; ") : "Validation failed.";
+  } else if (err.name === "VersionError") {
+    statusCode = 409;
+    message = "Resource has changed since it was loaded. Refresh and retry.";
+  } else if (err.code === 11000) {
+    statusCode = 409;
+    message = "Duplicate record conflicts with a unique database constraint.";
+  }
+
+  // Never leak connection URIs, Bearer tokens, or credentials in error messages
+  message = String(message)
+    .replace(/mongodb(?:\+srv)?:\/\/[^\s]+/gi, "[redacted MongoDB URI]")
+    .replace(/Bearer\s+[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]*/gi, "Bearer [redacted]")
+    .replace(/(password|passwd|pwd)=([^&\s]+)/gi, "$1=[redacted]");
+
+  if (statusCode >= 500 && process.env.NODE_ENV === "production") {
+    message = "Internal Server Error";
+  }
 
   res.status(statusCode).json({
     success: false,
-    message: err.message || "Internal Server Error",
+    message,
     // Show stack trace only in development — never in production
     stack: process.env.NODE_ENV === "development" ? err.stack : undefined,
   });

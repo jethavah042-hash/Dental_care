@@ -21,14 +21,8 @@
 const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
-// ─── Counter Helper — Auto-incrementing Patient ID ────────────────────────────
-// Uses a separate "counters" collection to safely generate sequential IDs
-// even under concurrent requests.
-const counterSchema = new Schema({
-  _id:    { type: String, required: true },
-  seq:    { type: Number, default: 0 },
-});
-const Counter = mongoose.model("Counter", counterSchema);
+// Reuse the shared Counter model (defined in models/Counter.js)
+const Counter = require('./Counter');
 
 /**
  * Generates the next unique Patient ID.
@@ -44,6 +38,7 @@ const generatePatientId = async () => {
   const paddedSeq = String(counter.seq).padStart(6, "0");
   return `DENT-PAT-${paddedSeq}`;
 };
+
 
 // ─── Patient Schema ───────────────────────────────────────────────────────────
 const patientSchema = new Schema(
@@ -214,7 +209,6 @@ const patientSchema = new Schema(
 );
 
 // ─── Indexes ──────────────────────────────────────────────────────────────────
-patientSchema.index({ patientId: 1 });            // fast lookup by patientId
 patientSchema.index({ phone: 1 });                // search by phone
 patientSchema.index({ email: 1 });                // search by email
 patientSchema.index({ isActive: 1 });             // filter active/inactive
