@@ -790,11 +790,11 @@ async function main() {
 
       await checkBlocked(() => TreatmentSession.updateOne({ _id: wfSession2._id }, { $set: { amendments: [] } }), /immutable/i, 'TreatmentSession.updateOne($set amendments)');
       await checkBlocked(() => TreatmentSession.updateOne({ _id: wfSession2._id }, { $set: { 'amendments.0.clinicalInformation': 'tampered' } }), /immutable/i, 'TreatmentSession.updateOne(dotted amendments path)');
-      await checkBlocked(() => TreatmentSession.findOneAndUpdate({ _id: wfSession2._id }, [{ $unset: ['amendments'] }]), /immutable/i, 'TreatmentSession.findOneAndUpdate(pipeline $unset array)');
+      await checkBlocked(() => TreatmentSession.findOneAndUpdate({ _id: wfSession2._id }, [{ $unset: ['amendments'] }], { updatePipeline: true }), /immutable/i, 'TreatmentSession.findOneAndUpdate(pipeline $unset array)');
       await checkBlocked(() => TreatmentSession.updateOne({ _id: wfSession2._id }, { $rename: { clinicalFindings: 'patientReleaseSnapshots' } }), /immutable/i, 'TreatmentSession.updateOne($rename target)');
       await checkBlocked(() => TreatmentSession.replaceOne({ _id: wfSession2._id }, { sessionId: 'DENT-SES-999999' }), /immutable/i, 'TreatmentSession.replaceOne');
       await checkBlocked(() => TreatmentSession.findOneAndReplace({ _id: wfSession2._id }, { sessionId: 'DENT-SES-999999' }), /immutable/i, 'TreatmentSession.findOneAndReplace');
-      await checkBlocked(() => TreatmentSession.updateOne({ _id: wfSession2._id }, [{ $replaceRoot: { newRoot: { _id: wfSession2._id } } }]), /immutable/i, 'TreatmentSession.updateOne($replaceRoot)');
+      await checkBlocked(() => TreatmentSession.updateOne({ _id: wfSession2._id }, [{ $replaceRoot: { newRoot: { _id: wfSession2._id } } }], { updatePipeline: true }), /immutable/i, 'TreatmentSession.updateOne($replaceRoot)');
       await checkBlocked(() => TreatmentSession.bulkWrite([{ updateOne: { filter: { _id: wfSession2._id }, update: { $set: { amendments: [] } } } }]), /immutable/i, 'TreatmentSession.bulkWrite(updateOne amendments)');
       await checkBlocked(() => TreatmentSession.bulkWrite([{ replaceOne: { filter: { _id: wfSession2._id }, replacement: { sessionId: 'DENT-SES-999999' } } }]), /immutable/i, 'TreatmentSession.bulkWrite(replaceOne)');
 

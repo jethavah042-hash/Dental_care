@@ -35,25 +35,20 @@ const dentalServiceSchema = new Schema(
 );
 
 // Pre‑validate hook to generate serviceId and keep slug synchronized
- dentalServiceSchema.pre('validate', async function (next) {
+ dentalServiceSchema.pre('validate', async function () {
   if (!this.serviceId) {
-    try {
-      const counter = await Counter.findOneAndUpdate(
-        { _id: 'dentalServiceId' },
-        { $inc: { seq: 1 } },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
-      );
-      const seqNumber = counter.seq.toString().padStart(6, '0');
-      this.serviceId = `DENT-SRV-${seqNumber}`;
-    } catch (err) {
-      return next(err);
-    }
+    const counter = await Counter.findOneAndUpdate(
+      { _id: 'dentalServiceId' },
+      { $inc: { seq: 1 } },
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
+    );
+    const seqNumber = counter.seq.toString().padStart(6, '0');
+    this.serviceId = `DENT-SRV-${seqNumber}`;
   }
   // Generate or refresh slug from serviceName
   if (this.serviceName) {
     this.slug = slugify(this.serviceName, { lower: true, strict: true });
   }
-  next();
 });
 
 // Indexes for fast queries and uniqueness

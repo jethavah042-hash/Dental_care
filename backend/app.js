@@ -36,6 +36,9 @@ const serviceCategoryRoute   = require("./routes/serviceCategoryRoute");
 const treatmentRoutes        = require("./routes/treatmentRoutes");
 const dentalChartRoutes      = require("./routes/dentalChartRoutes");
 const treatmentSessionRoutes = require("./routes/treatmentSessionRoutes");
+const medicineCategoryRoutes = require("./routes/medicineCategoryRoutes");
+const medicineRoutes         = require("./routes/medicineRoutes");
+const prescriptionRoutes     = require("./routes/prescriptionRoutes");
 
 // ─── Middleware Imports ───────────────────────────────────────────────────────
 const { notFound, errorHandler } = require("./middleware/errorMiddleware");
@@ -170,6 +173,11 @@ app.use("/api/service-categories", serviceCategoryRoute);
 app.use("/api/treatments", treatmentRoutes);
 app.use("/api/dental-charts", dentalChartRoutes);
 app.use("/api/treatment-sessions", treatmentSessionRoutes);
+
+// Phase 8: Prescription & Medicine Catalogue Management
+app.use("/api/medicine-categories", medicineCategoryRoutes);
+app.use("/api/medicines", medicineRoutes);
+app.use("/api/prescriptions", prescriptionRoutes);
 
 // ─── Root Endpoint ────────────────────────────────────────────────────────────
 app.get("/", (req, res) => {

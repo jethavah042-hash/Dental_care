@@ -1,0 +1,1721 @@
+openapi: 3.1.0
+info:
+  title: Dental Care – Phase 8 Prescription Management API
+  version: 1.0.0
+  description: |
+    REST API specification for the Dental Care Prescription Management Module (Phase 8).
+    Covers all 39 implemented Phase 8 endpoints across dynamic Medicine Categories (8),
+    Medicine Catalogue (9), Prescription Lifecycle & Clinical Items (20), and Chromium
+    Multilingual Prescription PDF Delivery (2).
+
+    Clinical Safety Rules:
+    - Medicine categories and catalogue entries are dynamically stored in MongoDB; zero medicines are hardcoded.
+    - The API never automatically prescribes medicines or recommends dosages.
+    - All timestamps are stored in UTC; local scheduling and PDF presentation format dates in Asia/Kolkata.
+    - All endpoints enforce HS256 JWT authentication, database User active checks, RBAC, and record-level authorization.
+servers:
+  - url: http://localhost:5002
+    description: Local Backend Server
+security:
+  - bearerAuth: []
+tags:
+  - name: Medicine Categories
+    description: Dynamic medicine category catalogue management (8 endpoints)
+  - name: Medicines
+    description: Dynamic medicine catalogue management (9 endpoints)
+  - name: Prescriptions
+    description: Encounter-linked prescription drafts, clinical items, signing, amendments, replacements & releases (20 endpoints)
+  - name: Prescription PDFs
+    description: Authorized clinical and patient A4 PDF generation using Chromium and bundled OFL-1.1 Noto fonts (2 endpoints)
+
+paths:
+  /api/medicine-categories:
+    post:
+      tags: [Medicine Categories]
+      operationId: createMedicineCategory
+      summary: Create a medicine category (Admin only)
+      description: Creates a normalized dynamic medicine category with transactional Counter ID (MED-CAT-XXXXXX) and audit log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMedicineCategoryRequest'
+            example:
+              categoryName: Antibiotics
+              description: Synthetic demonstration category for dental antibiotic preparations
+              displayOrder: 1
+      responses:
+        '201':
+          description: Medicine category created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineCategoryEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [Medicine Categories]
+      operationId: getMedicineCategories
+      summary: List and search medicine categories (Admin sees all; Dentist sees active only)
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit10Query'
+        - $ref: '#/components/parameters/SearchQuery'
+        - name: isActive
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+          description: Admin may filter active or inactive. Supplying false as Dentist returns 403.
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [categoryName, displayOrder, createdAt, updatedAt, categoryId] }
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Paginated categories
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineCategoryListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/medicine-categories/active:
+    get:
+      tags: [Medicine Categories]
+      operationId: getActiveMedicineCategories
+      summary: List active medicine categories for prescribing dropdowns (Admin, Dentist)
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit50Query'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: Active category dropdown entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineCategoryListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/medicine-categories/stats:
+    get:
+      tags: [Medicine Categories]
+      operationId: getMedicineCategoryStats
+      summary: Retrieve live medicine category statistics (Admin only)
+      responses:
+        '200':
+          description: Category aggregation statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  message: { type: string }
+                  data:
+                    type: object
+                    properties:
+                      stats:
+                        type: object
+                        properties:
+                          totalCategories: { type: integer }
+                          activeCategories: { type: integer }
+                          inactiveCategories: { type: integer }
+                          categoriesWithActiveMedicines: { type: integer }
+                          categoriesWithoutMedicines: { type: integer }
+                          categoryBreakdown: { type: array, items: { type: object } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/medicine-categories/{id}:
+    get:
+      tags: [Medicine Categories]
+      operationId: getMedicineCategoryById
+      summary: Retrieve a medicine category by ObjectId or MED-CAT-XXXXXX (Admin, Dentist)
+      parameters:
+        - $ref: '#/components/parameters/CategoryIdParam'
+      responses:
+        '200':
+          description: Medicine category found (inactive returns 404 for Dentist)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineCategoryEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Medicine Categories]
+      operationId: updateMedicineCategory
+      summary: Update editable medicine category fields (Admin only)
+      parameters:
+        - $ref: '#/components/parameters/CategoryIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMedicineCategoryRequest'
+      responses:
+        '200':
+          description: Category updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineCategoryEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/medicine-categories/{id}/status:
+    patch:
+      tags: [Medicine Categories]
+      operationId: updateMedicineCategoryStatus
+      summary: Activate or deactivate a medicine category (Admin only; blocked while active medicines exist)
+      parameters:
+        - $ref: '#/components/parameters/CategoryIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusToggleRequest'
+      responses:
+        '200':
+          description: Category status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineCategoryEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/medicine-categories/{id}/audit-history:
+    get:
+      tags: [Medicine Categories]
+      operationId: getMedicineCategoryAuditHistory
+      summary: Retrieve paginated audit trail for a medicine category (Admin only)
+      parameters:
+        - $ref: '#/components/parameters/CategoryIdParam'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit20Query'
+        - $ref: '#/components/parameters/AuditActionQuery'
+        - $ref: '#/components/parameters/FromDateQuery'
+        - $ref: '#/components/parameters/ToDateQuery'
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Category audit logs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHistoryResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/medicines:
+    post:
+      tags: [Medicines]
+      operationId: createMedicine
+      summary: Create a dynamic medicine catalogue item (Admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMedicineRequest'
+            example:
+              medicineName: Demo Synthetic Capsule Alpha
+              genericName: Demo Agent A
+              brandName: ClinicSynth
+              manufacturer: Synthetic Pharma Lab
+              categoryId: 66c1a0000000000000000101
+              dosageForm: capsule
+              strength: 500 mg
+              supportedRoutes: [oral]
+      responses:
+        '201':
+          description: Medicine created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [Medicines]
+      operationId: getMedicines
+      summary: List and filter medicines (Admin sees all; Dentist sees active in active categories)
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit10Query'
+        - $ref: '#/components/parameters/SearchQuery'
+        - name: categoryId
+          in: query
+          schema: { $ref: '#/components/schemas/ObjectIdString' }
+        - name: dosageForm
+          in: query
+          schema: { $ref: '#/components/schemas/DosageForm' }
+        - name: route
+          in: query
+          schema: { $ref: '#/components/schemas/AdministrationRoute' }
+        - name: isActive
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: prescriptionRequired
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: isControlledMedicine
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [medicineName, genericName, dosageForm, medicineId, createdAt, updatedAt] }
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Paginated medicines
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/medicines/active:
+    get:
+      tags: [Medicines]
+      operationId: getActiveMedicines
+      summary: List active medicines inside active categories (Admin, Dentist)
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit10Query'
+        - $ref: '#/components/parameters/SearchQuery'
+        - name: categoryId
+          in: query
+          schema: { $ref: '#/components/schemas/ObjectIdString' }
+        - name: dosageForm
+          in: query
+          schema: { $ref: '#/components/schemas/DosageForm' }
+        - name: route
+          in: query
+          schema: { $ref: '#/components/schemas/AdministrationRoute' }
+      responses:
+        '200':
+          description: Active medicines catalogue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/medicines/stats:
+    get:
+      tags: [Medicines]
+      operationId: getMedicineStats
+      summary: Retrieve administrative medicine catalogue statistics (Admin only)
+      responses:
+        '200':
+          description: Medicine catalogue statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  message: { type: string }
+                  data:
+                    type: object
+                    properties:
+                      stats:
+                        type: object
+                        properties:
+                          totalMedicines: { type: integer }
+                          activeMedicines: { type: integer }
+                          inactiveMedicines: { type: integer }
+                          prescriptionRequiredMedicines: { type: integer }
+                          controlledMedicines: { type: integer }
+                          classificationNotice: { type: string }
+                          categoryBreakdown: { type: array, items: { type: object } }
+                          dosageFormBreakdown: { type: array, items: { type: object } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/medicines/category/{categoryId}:
+    get:
+      tags: [Medicines]
+      operationId: getMedicinesByCategory
+      summary: Retrieve medicines assigned to a category (Admin, Dentist)
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema: { type: string }
+          description: Category ObjectId or MED-CAT-XXXXXX
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit10Query'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: Category medicines
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/medicines/{id}:
+    get:
+      tags: [Medicines]
+      operationId: getMedicineById
+      summary: Retrieve single medicine by ObjectId or MED-XXXXXX (Admin, Dentist)
+      parameters:
+        - $ref: '#/components/parameters/MedicineIdParam'
+      responses:
+        '200':
+          description: Medicine record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Medicines]
+      operationId: updateMedicine
+      summary: Update catalogue medicine metadata without altering signed historical prescription snapshots (Admin only)
+      parameters:
+        - $ref: '#/components/parameters/MedicineIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMedicineRequest'
+      responses:
+        '200':
+          description: Medicine updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/medicines/{id}/status:
+    patch:
+      tags: [Medicines]
+      operationId: updateMedicineStatus
+      summary: Soft-activate or soft-deactivate a medicine (Admin only)
+      parameters:
+        - $ref: '#/components/parameters/MedicineIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusToggleRequest'
+      responses:
+        '200':
+          description: Medicine status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/medicines/{id}/audit-history:
+    get:
+      tags: [Medicines]
+      operationId: getMedicineAuditHistory
+      summary: Retrieve paginated audit history for a medicine (Admin only)
+      parameters:
+        - $ref: '#/components/parameters/MedicineIdParam'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit20Query'
+        - $ref: '#/components/parameters/AuditActionQuery'
+        - $ref: '#/components/parameters/FromDateQuery'
+        - $ref: '#/components/parameters/ToDateQuery'
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Medicine audit trail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHistoryResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/prescriptions:
+    post:
+      tags: [Prescriptions]
+      operationId: createPrescription
+      summary: Create an encounter-linked prescription draft (Dentist only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePrescriptionRequest'
+            example:
+              patientId: 66c1a0000000000000000010
+              appointmentId: 66c1a0000000000000000020
+              prescriptionTitle: Synthetic Post-Op Rx
+              chiefComplaint: Synthetic post-procedure tenderness
+      responses:
+        '201':
+          description: Draft created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [Prescriptions]
+      operationId: getPrescriptions
+      summary: List and filter prescriptions with role projection (Admin, Receptionist metadata; Dentist clinical care)
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit20Query'
+        - $ref: '#/components/parameters/SearchQuery'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/PrescriptionStatus' }
+        - name: patientId
+          in: query
+          schema: { $ref: '#/components/schemas/ObjectIdString' }
+        - name: dentistId
+          in: query
+          schema: { $ref: '#/components/schemas/ObjectIdString' }
+        - name: appointmentId
+          in: query
+          schema: { $ref: '#/components/schemas/ObjectIdString' }
+        - name: treatmentId
+          in: query
+          schema: { $ref: '#/components/schemas/ObjectIdString' }
+        - name: treatmentSessionId
+          in: query
+          schema: { $ref: '#/components/schemas/ObjectIdString' }
+        - $ref: '#/components/parameters/FromDateQuery'
+        - $ref: '#/components/parameters/ToDateQuery'
+        - name: released
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [prescriptionDate, createdAt, updatedAt, prescriptionId, status] }
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Role-projected prescription list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/prescriptions/stats:
+    get:
+      tags: [Prescriptions]
+      operationId: getPrescriptionStats
+      summary: Retrieve role-scoped prescription counts (Admin clinic-wide; Dentist own caseload)
+      parameters:
+        - $ref: '#/components/parameters/FromDateQuery'
+        - $ref: '#/components/parameters/ToDateQuery'
+      responses:
+        '200':
+          description: Prescription statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  message: { type: string }
+                  data:
+                    type: object
+                    properties:
+                      stats:
+                        type: object
+                        properties:
+                          totalPrescriptions: { type: integer }
+                          draft: { type: integer }
+                          signed: { type: integer }
+                          cancelled: { type: integer }
+                          superseded: { type: integer }
+                          entered_in_error: { type: integer }
+                          releasedPrescriptions: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/prescriptions/my:
+    get:
+      tags: [Prescriptions]
+      operationId: getMyPrescriptions
+      summary: Retrieve current patient's explicitly released prescription snapshots (Patient only)
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit20Query'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/PrescriptionStatus' }
+        - $ref: '#/components/parameters/FromDateQuery'
+        - $ref: '#/components/parameters/ToDateQuery'
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [prescriptionDate, createdAt, updatedAt, prescriptionId, status] }
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Released patient prescriptions only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/prescriptions/patient/{patientId}:
+    get:
+      tags: [Prescriptions]
+      operationId: getPrescriptionsByPatient
+      summary: Retrieve prescriptions for a patient within caller's authorization scope
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema: { type: string }
+          description: Patient ObjectId or DENT-PAT-XXXXXX
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit20Query'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: Scoped patient prescriptions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/prescriptions/dentist/{dentistId}:
+    get:
+      tags: [Prescriptions]
+      operationId: getPrescriptionsByDentist
+      summary: Retrieve prescriptions authored by a dentist (Admin, Receptionist metadata, or matching Dentist)
+      parameters:
+        - name: dentistId
+          in: path
+          required: true
+          schema: { type: string }
+          description: Dentist ObjectId or DENT-DOC-XXXXXX
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit20Query'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: Scoped dentist prescriptions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/prescriptions/{id}:
+    get:
+      tags: [Prescriptions]
+      operationId: getPrescriptionById
+      summary: Retrieve single prescription with strict role & record-level projection
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+        - name: includePrivateNotes
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+          description: Only authoring Dentist receives privateClinicalNotes when true.
+      responses:
+        '200':
+          description: Projected prescription record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Prescriptions]
+      operationId: updatePrescription
+      summary: Update draft clinical fields (Authoring Dentist only, optimistic version required)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePrescriptionDraftRequest'
+      responses:
+        '200':
+          description: Draft updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/medicines:
+    post:
+      tags: [Prescriptions]
+      operationId: addPrescriptionMedicine
+      summary: Add an embedded medicine item with server-generated medicineSnapshot to a draft (Authoring Dentist only)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddPrescriptionMedicineRequest'
+      responses:
+        '201':
+          description: Medicine item added to draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/medicines/{medicineItemId}:
+    patch:
+      tags: [Prescriptions]
+      operationId: updatePrescriptionMedicine
+      summary: Update instructions of an embedded draft medicine item (Authoring Dentist only)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+        - $ref: '#/components/parameters/MedicineItemIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePrescriptionMedicineRequest'
+      responses:
+        '200':
+          description: Medicine item updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Prescriptions]
+      operationId: removePrescriptionMedicine
+      summary: Remove an embedded medicine item from a draft (Authoring Dentist only; supply version in query OR body, never both)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+        - $ref: '#/components/parameters/MedicineItemIdParam'
+        - name: version
+          in: query
+          schema: { type: integer, minimum: 0 }
+          description: Expected draft version if not supplied in JSON body. Supplying both query and body version returns 400.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Medicine item removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/allergy-review:
+    patch:
+      tags: [Prescriptions]
+      operationId: updateAllergyReview
+      summary: Record clinician allergy review status prior to signing (Authoring Dentist only)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAllergyReviewRequest'
+      responses:
+        '200':
+          description: Allergy review updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/cancel:
+    patch:
+      tags: [Prescriptions]
+      operationId: cancelPrescription
+      summary: Cancel a draft prescription (Authoring Dentist only)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, cancellationReason]
+              properties:
+                version: { type: integer, minimum: 0 }
+                cancellationReason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Draft cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/audit-history:
+    get:
+      tags: [Prescriptions]
+      operationId: getPrescriptionAuditHistory
+      summary: Retrieve paginated redacted audit history for a prescription (Admin, authorized Dentist)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/Limit20Query'
+        - $ref: '#/components/parameters/AuditActionQuery'
+        - name: entityType
+          in: query
+          schema:
+            type: string
+            enum: [MedicineCategory, Medicine, Prescription, PrescriptionMedicine, PrescriptionAmendment, PrescriptionRelease]
+        - $ref: '#/components/parameters/FromDateQuery'
+        - $ref: '#/components/parameters/ToDateQuery'
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Redacted prescription audit logs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHistoryResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/prescriptions/{id}/sign:
+    post:
+      tags: [Prescriptions]
+      operationId: signPrescription
+      summary: Sign a draft prescription, freeze signingSnapshot, and verify zero formulation drift (Authoring Dentist only)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: integer, minimum: 0 }
+                confirmClinicalReview: { type: boolean, enum: [true] }
+      responses:
+        '200':
+          description: Prescription signed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/amendments:
+    post:
+      tags: [Prescriptions]
+      operationId: addPrescriptionAmendment
+      summary: Append a clarification amendment to a signed prescription (Author or active transferred Dentist)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddAmendmentRequest'
+      responses:
+        '201':
+          description: Amendment appended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/replacements:
+    post:
+      tags: [Prescriptions]
+      operationId: createReplacementPrescription
+      summary: Create a replacement draft referencing an existing signed prescription (Author or active transferred Dentist)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReplacementRequest'
+      responses:
+        '201':
+          description: Replacement draft created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/sign-replacement:
+    post:
+      tags: [Prescriptions]
+      operationId: signReplacementPrescription
+      summary: Atomically sign a replacement draft and supersede the original prescription (requires version & originalVersion)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, originalVersion]
+              properties:
+                version: { type: integer, minimum: 0 }
+                originalVersion:
+                  type: integer
+                  minimum: 0
+                  description: Mandatory expected version of original prescription. Missing/negative/float -> 400; stale value (including 0) -> 409.
+                confirmClinicalReview: { type: boolean, enum: [true] }
+                supersessionReason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Replacement signed and original superseded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/entered-in-error:
+    post:
+      tags: [Prescriptions]
+      operationId: markPrescriptionEnteredInError
+      summary: Mark a signed prescription entered in error while preserving signing history (Authorized Dentist)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, enteredInErrorReason]
+              properties:
+                version: { type: integer, minimum: 0 }
+                enteredInErrorReason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Marked entered in error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/release:
+    post:
+      tags: [Prescriptions]
+      operationId: releasePrescription
+      summary: Release an immutable sanitized patient snapshot (Authorized Dentist on signed prescription)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, releaseReason]
+              properties:
+                version: { type: integer, minimum: 0 }
+                releaseReason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Patient release snapshot appended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionEnvelopeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/prescriptions/{id}/pdf:
+    get:
+      tags: [Prescription PDFs]
+      operationId: generatePrescriptionPdf
+      summary: Download or preview clinical A4 prescription PDF (Authorized Dentist only, read-only)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+        - $ref: '#/components/parameters/DispositionQuery'
+      responses:
+        '200':
+          description: Binary A4 PDF rendered from immutable signingSnapshot
+          headers:
+            Content-Disposition:
+              schema: { type: string, example: 'attachment; filename="prescription-DENT-RX-000001.pdf"' }
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+            X-Content-Type-Options:
+              schema: { type: string, const: 'nosniff' }
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/UnprocessableText' }
+        '503': { $ref: '#/components/responses/RendererUnavailable' }
+
+  /api/prescriptions/{id}/patient-pdf:
+    get:
+      tags: [Prescription PDFs]
+      operationId: generatePatientPrescriptionPdf
+      summary: Download or preview patient A4 prescription PDF from latest explicit release snapshot (Patient only, read-only)
+      parameters:
+        - $ref: '#/components/parameters/PrescriptionIdParam'
+        - $ref: '#/components/parameters/DispositionQuery'
+      responses:
+        '200':
+          description: Binary A4 PDF from patientFacingSnapshot (notice-only without medicines if superseded or entered_in_error)
+          headers:
+            Content-Disposition:
+              schema: { type: string, example: 'attachment; filename="patient-prescription-DENT-RX-000001.pdf"' }
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+            X-Content-Type-Options:
+              schema: { type: string, const: 'nosniff' }
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/UnprocessableText' }
+        '503': { $ref: '#/components/responses/RendererUnavailable' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    CategoryIdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: 24-hex ObjectId or MED-CAT-XXXXXX
+    MedicineIdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: 24-hex ObjectId or MED-XXXXXX
+    PrescriptionIdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: 24-hex ObjectId or DENT-RX-XXXXXX
+    MedicineItemIdParam:
+      name: medicineItemId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ObjectIdString' }
+    PageQuery:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit10Query:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+    Limit20Query:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Limit50Query:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    SearchQuery:
+      name: search
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    SortOrderQuery:
+      name: sortOrder
+      in: query
+      schema: { type: string, enum: [asc, desc] }
+    AuditActionQuery:
+      name: action
+      in: query
+      schema: { $ref: '#/components/schemas/AuditAction' }
+    FromDateQuery:
+      name: fromDate
+      in: query
+      schema: { type: string, format: date-time }
+    ToDateQuery:
+      name: toDate
+      in: query
+      schema: { type: string, format: date-time }
+    DispositionQuery:
+      name: disposition
+      in: query
+      schema: { type: string, enum: [attachment, inline], default: attachment }
+
+  responses:
+    BadRequest:
+      description: Validation failure, disallowed key, or malformed identifier
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ValidationErrorResponse'
+              - $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, expired, or invalid JWT
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Unauthorized role, inactive user/profile, or cross-record access denied
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Resource not found or unreleased patient prescription
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: Duplicate entity, optimistic concurrency mismatch (version/originalVersion), drift, or invalid lifecycle state
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    PayloadTooLarge:
+      description: Request JSON exceeds 100kb or rendered PDF exceeds 15 MB
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    UnprocessableText:
+      description: Clinical text contains characters outside verified Noto font coverage
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    RendererUnavailable:
+      description: Local Chromium executable unavailable on host
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    ObjectIdString:
+      type: string
+      pattern: '^[a-fA-F0-9]{24}$'
+    DosageForm:
+      type: string
+      enum: [tablet, capsule, syrup, suspension, solution, gel, cream, ointment, mouthwash, spray, drops, injection, powder, lozenge, other]
+    AdministrationRoute:
+      type: string
+      enum: [oral, topical, dental_local, rinse, injectable, other]
+    PrescriptionStatus:
+      type: string
+      enum: [draft, signed, cancelled, superseded, entered_in_error]
+    AuditAction:
+      type: string
+      enum: [create, update, activate, deactivate, add_medicine, update_medicine, remove_medicine, sign, cancel, supersede, enter_in_error, amend, release]
+
+    ErrorResponse:
+      type: object
+      required: [success, message]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string }
+
+    ValidationErrorResponse:
+      type: object
+      required: [success, message, errors]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string, example: Validation failed }
+        errors: { type: array, items: { type: object } }
+
+    PaginationEnvelope:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    ServicePaginationMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        totalRecords: { type: integer }
+        totalPages: { type: integer }
+
+    CreateMedicineCategoryRequest:
+      type: object
+      additionalProperties: false
+      required: [categoryName]
+      properties:
+        categoryName: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        displayOrder: { type: integer, minimum: 0 }
+
+    UpdateMedicineCategoryRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        categoryName: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        displayOrder: { type: integer, minimum: 0 }
+
+    StatusToggleRequest:
+      type: object
+      additionalProperties: false
+      required: [isActive]
+      properties:
+        isActive: { type: boolean }
+        deactivationReason: { type: string, minLength: 1, maxLength: 500 }
+
+    MedicineCategory:
+      type: object
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectIdString' }
+        categoryId: { type: string, example: MED-CAT-000001 }
+        categoryName: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        displayOrder: { type: integer }
+        isActive: { type: boolean }
+        createdBy: { $ref: '#/components/schemas/ObjectIdString' }
+        updatedBy: { $ref: '#/components/schemas/ObjectIdString' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    MedicineCategoryEnvelopeResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            category: { $ref: '#/components/schemas/MedicineCategory' }
+
+    MedicineCategoryListResponse:
+      type: object
+      required: [success, message, data, pagination]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            categories: { type: array, items: { $ref: '#/components/schemas/MedicineCategory' } }
+            pagination: { $ref: '#/components/schemas/ServicePaginationMeta' }
+        pagination: { $ref: '#/components/schemas/PaginationEnvelope' }
+
+    MedicineCompositionItem:
+      type: object
+      additionalProperties: false
+      required: [ingredientName, strengthDescription]
+      properties:
+        ingredientName: { type: string, minLength: 1, maxLength: 150 }
+        strengthDescription: { type: string, minLength: 1, maxLength: 100 }
+
+    CreateMedicineRequest:
+      type: object
+      additionalProperties: false
+      required: [medicineName, categoryId, dosageForm, strength, supportedRoutes]
+      properties:
+        medicineName: { type: string, minLength: 2, maxLength: 200 }
+        genericName: { type: string, maxLength: 200 }
+        brandName: { type: string, maxLength: 200 }
+        manufacturer: { type: string, maxLength: 200 }
+        categoryId: { type: string }
+        description: { type: string, maxLength: 2000 }
+        dosageForm: { $ref: '#/components/schemas/DosageForm' }
+        customDosageFormDescription: { type: string, maxLength: 200 }
+        strength: { type: string, minLength: 1, maxLength: 120 }
+        composition:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/MedicineCompositionItem' }
+        supportedRoutes:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: { $ref: '#/components/schemas/AdministrationRoute' }
+        otherRouteDescription: { type: string, maxLength: 200 }
+        generalInstructions: { type: string, maxLength: 2000 }
+        precautions: { type: string, maxLength: 2000 }
+        contraindicationNotes: { type: string, maxLength: 2000 }
+        storageInstructions: { type: string, maxLength: 500 }
+        prescriptionRequired: { type: boolean }
+        isControlledMedicine: { type: boolean }
+        referenceSource: { type: string, maxLength: 300 }
+
+    UpdateMedicineRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        medicineName: { type: string, minLength: 2, maxLength: 200 }
+        genericName: { type: string, maxLength: 200 }
+        brandName: { type: string, maxLength: 200 }
+        manufacturer: { type: string, maxLength: 200 }
+        categoryId: { type: string }
+        description: { type: string, maxLength: 2000 }
+        dosageForm: { $ref: '#/components/schemas/DosageForm' }
+        customDosageFormDescription: { type: string, maxLength: 200 }
+        strength: { type: string, minLength: 1, maxLength: 120 }
+        composition:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/MedicineCompositionItem' }
+        supportedRoutes:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: { $ref: '#/components/schemas/AdministrationRoute' }
+        otherRouteDescription: { type: string, maxLength: 200 }
+        generalInstructions: { type: string, maxLength: 2000 }
+        precautions: { type: string, maxLength: 2000 }
+        contraindicationNotes: { type: string, maxLength: 2000 }
+        storageInstructions: { type: string, maxLength: 500 }
+        prescriptionRequired: { type: boolean }
+        isControlledMedicine: { type: boolean }
+        referenceSource: { type: string, maxLength: 300 }
+
+    Medicine:
+      type: object
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectIdString' }
+        medicineId: { type: string, example: MED-000001 }
+        medicineName: { type: string }
+        genericName: { type: string }
+        brandName: { type: string }
+        manufacturer: { type: string }
+        categoryId: { $ref: '#/components/schemas/ObjectIdString' }
+        category: { $ref: '#/components/schemas/MedicineCategory' }
+        dosageForm: { $ref: '#/components/schemas/DosageForm' }
+        strength: { type: string }
+        composition: { type: array, items: { $ref: '#/components/schemas/MedicineCompositionItem' } }
+        supportedRoutes: { type: array, items: { $ref: '#/components/schemas/AdministrationRoute' } }
+        isActive: { type: boolean }
+
+    MedicineEnvelopeResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            medicine: { $ref: '#/components/schemas/Medicine' }
+
+    MedicineListResponse:
+      type: object
+      required: [success, message, data, pagination]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            medicines: { type: array, items: { $ref: '#/components/schemas/Medicine' } }
+            pagination: { $ref: '#/components/schemas/ServicePaginationMeta' }
+        pagination: { $ref: '#/components/schemas/PaginationEnvelope' }
+
+    PrescriptionDose:
+      type: object
+      additionalProperties: false
+      properties:
+        amount: { type: number, exclusiveMinimum: 0, maximum: 1000000 }
+        unit: { type: string, minLength: 1, maxLength: 50 }
+        instructions: { type: string, maxLength: 500 }
+
+    PrescriptionFrequency:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: { type: string, enum: [scheduled, interval, as_needed, custom] }
+        timesPerDay: { type: integer, minimum: 1, maximum: 48 }
+        intervalHours: { type: number, exclusiveMinimum: 0, maximum: 720 }
+        instructions: { type: string, maxLength: 500 }
+
+    PrescriptionDuration:
+      type: object
+      additionalProperties: false
+      required: [unit]
+      properties:
+        value: { type: number, exclusiveMinimum: 0, maximum: 36500 }
+        unit: { type: string, enum: [hours, days, weeks, months, custom] }
+        instructions: { type: string, maxLength: 500 }
+
+    PrescriptionMedicineInput:
+      type: object
+      additionalProperties: false
+      required: [medicineId, dose, route, frequency]
+      properties:
+        medicineId: { $ref: '#/components/schemas/ObjectIdString' }
+        dose: { $ref: '#/components/schemas/PrescriptionDose' }
+        route: { $ref: '#/components/schemas/AdministrationRoute' }
+        routeInstructions: { type: string, maxLength: 500 }
+        frequency: { $ref: '#/components/schemas/PrescriptionFrequency' }
+        duration: { $ref: '#/components/schemas/PrescriptionDuration' }
+        quantity: { type: number, exclusiveMinimum: 0, maximum: 1000000 }
+        quantityUnit: { type: string, enum: [tablet, capsule, ml, gram, bottle, tube, pack, other] }
+        foodTiming: { type: string, enum: [before_food, after_food, with_food, empty_stomach, not_applicable, custom] }
+        foodTimingInstructions: { type: string, maxLength: 500 }
+        startDate: { type: string, format: date-time }
+        endDate: { type: string, format: date-time }
+        specialInstructions: { type: string, maxLength: 1000 }
+        precautions: { type: string, maxLength: 1000 }
+        asNeededInstructions: { type: string, maxLength: 1000 }
+        maximumUseInstructions: { type: string, maxLength: 500 }
+        sequenceOrder: { type: integer, minimum: 1, maximum: 1000 }
+
+    AddPrescriptionMedicineRequest:
+      allOf:
+        - $ref: '#/components/schemas/PrescriptionMedicineInput'
+        - type: object
+          required: [version]
+          properties:
+            version: { type: integer, minimum: 0 }
+
+    UpdatePrescriptionMedicineRequest:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+        medicineId: { $ref: '#/components/schemas/ObjectIdString' }
+        dose: { $ref: '#/components/schemas/PrescriptionDose' }
+        route: { $ref: '#/components/schemas/AdministrationRoute' }
+        routeInstructions: { type: string, maxLength: 500 }
+        frequency: { $ref: '#/components/schemas/PrescriptionFrequency' }
+        duration: { $ref: '#/components/schemas/PrescriptionDuration' }
+        quantity: { type: number, exclusiveMinimum: 0, maximum: 1000000 }
+        quantityUnit: { type: string, enum: [tablet, capsule, ml, gram, bottle, tube, pack, other] }
+        foodTiming: { type: string, enum: [before_food, after_food, with_food, empty_stomach, not_applicable, custom] }
+        foodTimingInstructions: { type: string, maxLength: 500 }
+        startDate: { type: string, format: date-time }
+        endDate: { type: string, format: date-time }
+        specialInstructions: { type: string, maxLength: 1000 }
+        precautions: { type: string, maxLength: 1000 }
+        asNeededInstructions: { type: string, maxLength: 1000 }
+        maximumUseInstructions: { type: string, maxLength: 500 }
+        sequenceOrder: { type: integer, minimum: 1, maximum: 1000 }
+
+    CreatePrescriptionRequest:
+      type: object
+      additionalProperties: false
+      required: [patientId]
+      properties:
+        patientId: { $ref: '#/components/schemas/ObjectIdString' }
+        appointmentId: { $ref: '#/components/schemas/ObjectIdString' }
+        treatmentId: { $ref: '#/components/schemas/ObjectIdString' }
+        treatmentSessionId: { $ref: '#/components/schemas/ObjectIdString' }
+        prescriptionTitle: { type: string, maxLength: 150 }
+        chiefComplaint: { type: string, maxLength: 2000 }
+        diagnosisSummary: { type: string, maxLength: 2000 }
+        diagnosisIds: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/ObjectIdString' } }
+        patientInstructions: { type: string, maxLength: 5000 }
+        dietaryInstructions: { type: string, maxLength: 2000 }
+        precautionInstructions: { type: string, maxLength: 2000 }
+        followUpDate: { type: string, format: date-time }
+        followUpInstructions: { type: string, maxLength: 2000 }
+        privateClinicalNotes: { type: string, maxLength: 10000 }
+        medicines: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/PrescriptionMedicineInput' } }
+
+    UpdatePrescriptionDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+        prescriptionTitle: { type: string, maxLength: 150 }
+        chiefComplaint: { type: string, maxLength: 2000 }
+        diagnosisSummary: { type: string, maxLength: 2000 }
+        diagnosisIds: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/ObjectIdString' } }
+        patientInstructions: { type: string, maxLength: 5000 }
+        dietaryInstructions: { type: string, maxLength: 2000 }
+        precautionInstructions: { type: string, maxLength: 2000 }
+        followUpDate: { type: string, format: date-time }
+        followUpInstructions: { type: string, maxLength: 2000 }
+        privateClinicalNotes: { type: string, maxLength: 10000 }
+
+    UpdateAllergyReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [version, status]
+      properties:
+        version: { type: integer, minimum: 0 }
+        status: { type: string, enum: [not_reviewed, reviewed, information_unavailable] }
+        clinicalNotes: { type: string, maxLength: 2000 }
+
+    AddAmendmentRequest:
+      type: object
+      additionalProperties: false
+      required: [version, amendmentType, reason, clarificationText]
+      properties:
+        version: { type: integer, minimum: 0 }
+        amendmentType: { type: string, enum: [clarification, administrative_correction, replacement_reference] }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+        clarificationText: { type: string, minLength: 1, maxLength: 5000 }
+        relatedPrescriptionId: { $ref: '#/components/schemas/ObjectIdString' }
+        isPatientFacing: { type: boolean }
+        patientFacingText: { type: string, maxLength: 5000 }
+
+    CreateReplacementRequest:
+      type: object
+      additionalProperties: false
+      required: [version, supersessionReason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        supersessionReason: { type: string, minLength: 1, maxLength: 500 }
+        appointmentId: { $ref: '#/components/schemas/ObjectIdString' }
+        treatmentId: { $ref: '#/components/schemas/ObjectIdString' }
+        treatmentSessionId: { $ref: '#/components/schemas/ObjectIdString' }
+        prescriptionTitle: { type: string, maxLength: 150 }
+        chiefComplaint: { type: string, maxLength: 2000 }
+        diagnosisSummary: { type: string, maxLength: 2000 }
+        diagnosisIds: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/ObjectIdString' } }
+        patientInstructions: { type: string, maxLength: 5000 }
+        dietaryInstructions: { type: string, maxLength: 2000 }
+        precautionInstructions: { type: string, maxLength: 2000 }
+        followUpDate: { type: string, format: date-time }
+        followUpInstructions: { type: string, maxLength: 2000 }
+        privateClinicalNotes: { type: string, maxLength: 10000 }
+        medicines: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/PrescriptionMedicineInput' } }
+
+    PrescriptionRecord:
+      type: object
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectIdString' }
+        prescriptionId: { type: string, example: DENT-RX-000001 }
+        patientId: { $ref: '#/components/schemas/ObjectIdString' }
+        dentistId: { $ref: '#/components/schemas/ObjectIdString' }
+        appointmentId: { $ref: '#/components/schemas/ObjectIdString' }
+        treatmentId: { $ref: '#/components/schemas/ObjectIdString' }
+        treatmentSessionId: { $ref: '#/components/schemas/ObjectIdString' }
+        prescriptionDate: { type: string, format: date-time }
+        prescriptionTitle: { type: string }
+        status: { $ref: '#/components/schemas/PrescriptionStatus' }
+        medicines: { type: array, items: { type: object } }
+        allergyReview: { type: object }
+        signingSnapshot: { type: object }
+        amendments: { type: array, items: { type: object } }
+        patientReleaseSnapshot: { type: object }
+        releasedToPatientAt: { type: string, format: date-time }
+        version: { type: integer }
+
+    PrescriptionEnvelopeResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            prescription: { $ref: '#/components/schemas/PrescriptionRecord' }
+
+    PrescriptionListResponse:
+      type: object
+      required: [success, message, data, pagination]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            prescriptions: { type: array, items: { $ref: '#/components/schemas/PrescriptionRecord' } }
+            pagination: { $ref: '#/components/schemas/ServicePaginationMeta' }
+        pagination: { $ref: '#/components/schemas/PaginationEnvelope' }
+
+    AuditLogEntry:
+      type: object
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectIdString' }
+        entityType: { type: string }
+        entityId: { $ref: '#/components/schemas/ObjectIdString' }
+        prescriptionId: { $ref: '#/components/schemas/ObjectIdString' }
+        patientId: { $ref: '#/components/schemas/ObjectIdString' }
+        action: { $ref: '#/components/schemas/AuditAction' }
+        performedBy: { $ref: '#/components/schemas/ObjectIdString' }
+        performedByRole: { type: string, enum: [admin, dentist, receptionist, patient] }
+        performedAt: { type: string, format: date-time }
+        changedFields: { type: array, items: { type: string } }
+        previousValues: { type: object }
+        newValues: { type: object }
+        reason: { type: string }
+
+    AuditHistoryResponse:
+      type: object
+      required: [success, message, data, pagination]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            auditLogs: { type: array, items: { $ref: '#/components/schemas/AuditLogEntry' } }
+            pagination: { $ref: '#/components/schemas/ServicePaginationMeta' }
+        pagination: { $ref: '#/components/schemas/PaginationEnvelope' }

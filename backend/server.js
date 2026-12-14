@@ -21,6 +21,7 @@ require("dotenv").config();
 
 const app = require("./app");
 const connectDB = require("./config/db");
+const { closePdfBrowserPool } = require("./utils/prescriptionPdfTemplate");
 
 // ─── Port Configuration ───────────────────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
@@ -59,7 +60,8 @@ const startServer = async () => {
     // SIGTERM: process manager (e.g. PM2) server stop કરે ત્યારે
     process.on("SIGTERM", () => {
       console.log("⚠️  SIGTERM received. Shutting down gracefully...");
-      server.close(() => {
+      server.close(async () => {
+        await closePdfBrowserPool().catch(() => {});
         console.log("🔴 HTTP server closed.");
         process.exit(0);
       });

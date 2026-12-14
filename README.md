@@ -24,10 +24,10 @@
 |-------|-----------|
 | Frontend | React.js + Vite + Tailwind CSS |
 | Backend | Node.js + Express.js |
-| Database | MongoDB Atlas |
-| ODM | Mongoose |
-| Auth | JWT + bcryptjs |
-| Security | Helmet, CORS, Rate Limiting |
+| **ODM** | Mongoose (`9.13.3` / `mongodb@7.9.1`) |
+| **Auth** | JWT + bcryptjs |
+| **PDF Engine** | `playwright-core@1.65.2` (Local Chromium) + SIL OFL-1.1 Noto Fonts |
+| **Security** | Helmet, CORS, Rate Limiting |
 
 ---
 
@@ -48,8 +48,8 @@
 Dental_Care/
 ├── backend/          ← Node.js + Express REST API
 │   ├── config/       ← MongoDB Atlas connection & DNS SRV setup
-│   ├── controllers/  ← Route handlers (Auth, Patients, Dentists, Appointments, Services, Treatments)
-│   ├── docs/         ← Phase 7 clinical API, DB design, security & testing documentation
+│   ├── controllers/  ← Route handlers (Auth, Patients, Dentists, Appointments, Services, Treatments, Prescriptions)
+│   ├── docs/         ← Phase 7 & Phase 8 API, OpenAPI, DB design, security & testing documentation
 │   ├── middleware/   ← JWT auth, RBAC & sanitized error handling
 │   ├── models/       ← Mongoose schemas & atomic counters
 │   ├── routes/       ← Express API route definitions
@@ -73,6 +73,30 @@ Dental_Care/
 * [Phase 7 Database Design & Mermaid ER Diagram](backend/docs/phase7-database-design.md)
 * [Phase 7 Security Architecture & Limitations](backend/docs/phase7-security.md)
 * [Phase 7 Testing & Verification Report (`182/182` Test Groups, `36/36` Endpoints)](backend/docs/phase7-testing.md)
+
+---
+
+## 💊 Phase 8 Prescription Management Documentation (`39` Endpoints)
+
+* **Overview:** Database-driven **Medicine Categories**, dynamic **Medicine Catalogue**, encounter-linked **Prescription Drafts**, clinical **Signing Snapshots**, append-only **Amendments**, atomic **Replacements & Supersession**, **Entered-in-Error** invalidation, explicit **Patient Releases**, and offline Chromium multilingual A4 **PDF Generation** (English, Gujarati, Hindi via SIL OFL-1.1 Noto fonts).
+* **Four Phase 8 Models:** `MedicineCategory` (`MED-CAT-XXXXXX`), `Medicine` (`MED-XXXXXX`), `Prescription` (`DENT-RX-XXXXXX`), and `PrescriptionAuditLog` (`25` named indexes; optimistic concurrency `version`; immutable snapshots & `bulkWrite` guards).
+* **Role-Based Access:** Admin (dynamic catalogue CRUD, stats, redacted audit history; no clinical notes/PDFs); Dentist (prescribing, drafts, signing, amendments, replacements, releases, clinical PDFs within authorized encounters/transferred care); Receptionist (restricted administrative metadata only); Patient (own explicitly released snapshots & patient PDFs only; notice-only PDFs with zero medicine instructions when superseded or entered in error).
+* **Documentation Links:**
+  * [Phase 8 Prescription Management Overview, Architecture, RBAC & Lifecycle](backend/docs/phase8-prescription-management.md)
+  * [Medicine Category API Reference (`8` Endpoints)](backend/docs/medicine-category-api.md)
+  * [Medicine Catalogue API Reference (`9` Endpoints)](backend/docs/medicine-api.md)
+  * [Prescription Management API Reference (`20` Non-PDF Endpoints & `18`-Step Workflow)](backend/docs/prescription-api.md)
+  * [Prescription PDF API Reference (`2` Binary Endpoints & Chromium/Noto Architecture)](backend/docs/prescription-pdf-api.md)
+  * [Phase 8 Database Design & Mermaid ER Diagram](backend/docs/phase8-database-design.md)
+  * [Phase 8 Testing & Verification Report (`1090/1090` Mapped Requirements)](backend/docs/phase8-testing.md)
+  * [Phase 8 Security Architecture, Dependency Migration & Verification](backend/docs/phase8-security-verification.md)
+  * [Phase 8 Design & Implementation Log](backend/docs/phase8-prescription-design.md)
+  * [Phase 8 OpenAPI 3.1 Specification (`YAML`)](backend/docs/phase8-prescription-openapi.yaml)
+* **Test Commands & Verified Historical Results (`dental_care_test`):**
+  * `npm run test:phase8` (`task-4331`): **`66/66` groups passed (`0` failed, `0` skipped), `1090/1090` requirements**, `915.77s` runner (`exit=0`) across `test:step81` (`70/70`), `test:step82` (`120/120`, offline), `test:step83` (`100/100`), `test:step84` (`140/140`), `test:step85` (`160/160`), `test:step86` (`180/180`), `test:step87` (`120/120`), and `test:step88` (`200/200`).
+  * `npm run test:migration` (`task-4388`): **`6/6` passed**, `50.83s` (`exit=0`, Phase `1`–`6` under `mongoose@9.13.3` + `mongodb@7.9.1`).
+  * `node --trace-warnings scripts/fullTreatmentTest.js` (`task-4393`): **`182/182` groups, `175/175` requirements, `36/36` Phase 7 endpoints**, `412.88s` (`exit=0`).
+* **PDF & Security Operational Prerequisites:** Requires Playwright Chromium or OS Chrome/Chromium (`PDF_BROWSER_EXECUTABLE_PATH`), MongoDB Atlas active outbound IP allowlisting, and least-privilege DB roles. Production dependencies report `0` vulnerabilities (`npm audit --omit=dev`); dev-only `nodemon@3.1.14` retains `2` moderate `minimatch@10.2.6` advisories. Electronic approval is application-level (not a certified PKI/eSign signature), and downloaded PDFs cannot be remotely revoked.
 
 ---
 
@@ -119,6 +143,9 @@ npm test
 | Treatment Management | `/api/treatments` | 19 endpoints — see [Treatment API Docs](backend/docs/treatment-api.md) |
 | Dental Charts | `/api/dental-charts` | 9 endpoints — see [Dental Chart API Docs](backend/docs/dental-chart-api.md) |
 | Treatment Sessions | `/api/treatment-sessions` | 8 endpoints — see [Treatment Session API Docs](backend/docs/treatment-session-api.md) |
+| Medicine Categories | `/api/medicine-categories` | 8 endpoints — see [Medicine Category API Docs](backend/docs/medicine-category-api.md) |
+| Medicines Catalogue | `/api/medicines` | 9 endpoints — see [Medicine API Docs](backend/docs/medicine-api.md) |
+| Prescriptions & PDFs | `/api/prescriptions` | 20 REST + 2 PDF endpoints — see [Prescription API](backend/docs/prescription-api.md) & [PDF API](backend/docs/prescription-pdf-api.md) |
 
 ---
 
@@ -149,9 +176,9 @@ APPOINTMENT_SLOT_MINUTES=30
 - [x] **Phase 5** – Appointment Management (transactional slot reservations)
 - [x] **Phase 6** – Dental Services & Categories Management
 - [x] **Phase 7** – Clinical Workflow (Treatments, FDI Dental Charts, Treatment Sessions, Security & Documentation)
-- [ ] **Phase 8** – Billing & Payments / Frontend Integration
-- [ ] **Phase 9** – Notifications & Reports
-- [ ] **Phase 10** – QA & Deployment
+- [x] **Phase 8** – Prescription Management (Medicine Categories, Dynamic Medicines, Signing/Lifecycle/Releases, Multilingual Chromium PDF, Security & API Docs)
+- [ ] **Phase 9** – Billing, Payments, Notifications & Frontend Integration
+- [ ] **Phase 10** – Reports, QA & Deployment
 
 ---
 

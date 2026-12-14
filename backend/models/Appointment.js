@@ -90,6 +90,7 @@ const appointmentSchema = new Schema(
     checkedInAt: { type: Date },
     startedAt: { type: Date },
     completedAt: { type: Date },
+    prescriptionGuardVersion: { type: Number, default: 0, select: false },
   },
   { timestamps: true }
 );
@@ -108,7 +109,7 @@ appointmentSchema.pre('validate', async function () {
     let counterQuery = Counter.findOneAndUpdate(
       { _id: 'appointmentId' },
       { $inc: { seq: 1 } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
     if (this.$session()) counterQuery = counterQuery.session(this.$session());
     const counter = await counterQuery;

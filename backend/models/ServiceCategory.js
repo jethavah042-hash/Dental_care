@@ -24,24 +24,19 @@ const serviceCategorySchema = new Schema(
 );
 
 // Pre‑save hook to generate sequential categoryId if missing
-serviceCategorySchema.pre('validate', async function (next) {
+serviceCategorySchema.pre('validate', async function () {
   if (!this.categoryId) {
-    try {
-      const counter = await Counter.findOneAndUpdate(
-        { _id: 'serviceCategoryId' },
-        { $inc: { seq: 1 } },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
-      );
-      const seqNumber = counter.seq.toString().padStart(6, '0');
-      this.categoryId = `DENT-CAT-${seqNumber}`;
-    } catch (err) {
-      return next(err);
-    }
+    const counter = await Counter.findOneAndUpdate(
+      { _id: 'serviceCategoryId' },
+      { $inc: { seq: 1 } },
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
+    );
+    const seqNumber = counter.seq.toString().padStart(6, '0');
+    this.categoryId = `DENT-CAT-${seqNumber}`;
   }
   if (this.categoryName) {
     this.slug = slugify(this.categoryName, { lower: true, strict: true });
   }
-  next();
 });
 
 // Unique index on categoryName (case‑insensitive) and slug, plus active flag for queries

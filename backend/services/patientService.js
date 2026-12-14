@@ -222,7 +222,7 @@ const updatePatient = async (id, updates) => {
   const patient = await Patient.findByIdAndUpdate(
     id,
     { $set: safeUpdates },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).populate("createdBy", "fullName role");
 
   if (!patient) {
@@ -254,7 +254,7 @@ const updatePatientStatus = async (id, isActive) => {
   const patient = await Patient.findByIdAndUpdate(
     id,
     { $set: { isActive } },
-    { new: true }
+    { returnDocument: 'after' }
   ).select("-medicalHistory -allergies -currentMedications -notes");
 
   if (!patient) {

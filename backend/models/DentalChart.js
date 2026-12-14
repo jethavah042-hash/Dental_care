@@ -56,23 +56,18 @@ const dentalChartSchema = new Schema(
  dentalChartSchema.index({ lastExaminedAt: 1 }, { name: 'lastExaminedIdx' });
 
 // Auto‑generate chartId
- dentalChartSchema.pre('validate', async function (next) {
+ dentalChartSchema.pre('validate', async function () {
    if (!this.chartId) {
-     try {
-       let counterQuery = Counter.findOneAndUpdate(
-         { _id: 'dentalChartId' },
-         { $inc: { seq: 1 } },
-         { new: true, upsert: true, setDefaultsOnInsert: true }
-       );
-       if (this.$session()) counterQuery = counterQuery.session(this.$session());
-       const counter = await counterQuery;
-       const seqNumber = counter.seq.toString().padStart(6, '0');
-       this.chartId = `DENT-CHT-${seqNumber}`;
-     } catch (err) {
-       return next(err);
-     }
+     let counterQuery = Counter.findOneAndUpdate(
+       { _id: 'dentalChartId' },
+       { $inc: { seq: 1 } },
+       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
+     );
+     if (this.$session()) counterQuery = counterQuery.session(this.$session());
+     const counter = await counterQuery;
+     const seqNumber = counter.seq.toString().padStart(6, '0');
+     this.chartId = `DENT-CHT-${seqNumber}`;
    }
-   next();
  });
 
 module.exports = mongoose.model('DentalChart', dentalChartSchema);

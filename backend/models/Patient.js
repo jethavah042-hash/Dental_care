@@ -33,7 +33,7 @@ const generatePatientId = async () => {
   const counter = await Counter.findOneAndUpdate(
     { _id: "patientId" },
     { $inc: { seq: 1 } },
-    { new: true, upsert: true }
+    { returnDocument: 'after', upsert: true }
   );
   const paddedSeq = String(counter.seq).padStart(6, "0");
   return `DENT-PAT-${paddedSeq}`;
@@ -223,15 +223,10 @@ patientSchema.index({                             // text search
 
 // ─── Pre-validate Hook: Auto-generate patientId ───────────────────────────────
 // Runs before schema validation so patientId is set before the required check
-patientSchema.pre("validate", async function (next) {
+patientSchema.pre("validate", async function () {
   if (!this.patientId) {
-    try {
-      this.patientId = await generatePatientId();
-    } catch (err) {
-      return next(err);
-    }
+    this.patientId = await generatePatientId();
   }
-  next();
 });
 
 // ─── Export ───────────────────────────────────────────────────────────────────

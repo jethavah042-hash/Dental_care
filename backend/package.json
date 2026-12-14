@@ -12,7 +12,17 @@
     "test:step73": "node scripts/treatmentServiceTest.js",
     "test:step74": "node scripts/dentalChartServiceTest.js",
     "test:step75": "node scripts/treatmentSessionServiceTest.js",
-    "test:phase7-api": "node scripts/phase7ApiTest.js"
+    "test:phase7-api": "node scripts/phase7ApiTest.js",
+    "test:step81": "node scripts/prescriptionModelTest.js",
+    "test:step82": "node scripts/prescriptionValidatorTest.js",
+    "test:step83": "node scripts/medicineCatalogueServiceTest.js",
+    "test:step84": "node scripts/prescriptionServiceTest.js",
+    "test:step85": "node scripts/prescriptionLifecycleServiceTest.js",
+    "test:step86": "node scripts/prescriptionApiTest.js",
+    "test:step87": "node scripts/prescriptionPdfTest.js",
+    "test:step88": "node scripts/phase8SecurityWorkflowTest.js",
+    "test:phase8": "node scripts/fullPrescriptionTest.js",
+    "test:migration": "node scripts/mongoose9MigrationRegressionTest.js"
   },
   "keywords": [
     "dental",
@@ -24,6 +34,9 @@
   "author": "Dental Care Team",
   "license": "MIT",
   "dependencies": {
+    "@fontsource/noto-sans": "^5.3.1",
+    "@fontsource/noto-sans-devanagari": "^5.3.2",
+    "@fontsource/noto-sans-gujarati": "^5.3.1",
     "axios": "^1.21.1",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.6",
@@ -36,7 +49,8 @@
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "moment-timezone": "^0.6.6",
-    "mongoose": "^8.4.1",
+    "mongoose": "^9.13.3",
+    "playwright-core": "^1.65.2",
     "slugify": "^1.6.6"
   },
   "devDependencies": {

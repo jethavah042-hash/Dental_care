@@ -104,6 +104,7 @@ const treatmentSchema = new Schema(
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     version: { type: Number, default: 0 }, // optimistic concurrency token
+    prescriptionGuardVersion: { type: Number, default: 0, select: false },
   },
   { timestamps: true, optimisticConcurrency: true }
 );
@@ -119,7 +120,7 @@ treatmentSchema.index({ appointmentId: 1 }, { unique: true, name: 'uniqueInitial
     let counterQuery = Counter.findOneAndUpdate(
       { _id: 'treatmentId' },
       { $inc: { seq: 1 } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
     if (this.$session()) counterQuery = counterQuery.session(this.$session());
     const counter = await counterQuery;

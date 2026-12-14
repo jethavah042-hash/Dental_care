@@ -29,7 +29,7 @@ const generateDentistId = async () => {
   const counter = await Counter.findOneAndUpdate(
     { _id: 'dentistId' },
     { $inc: { seq: 1 } },
-    { new: true, upsert: true }
+    { returnDocument: 'after', upsert: true }
   );
   const padded = String(counter.seq).padStart(6, '0');
   return `DENT-DOC-${padded}`;
@@ -81,15 +81,10 @@ const dentistSchema = new Schema({
 }, { timestamps: true, collation: { locale: 'en', strength: 2 } });
 
 // Pre‑validate hook to generate dentistId if not set
- dentistSchema.pre('validate', async function (next) {
+ dentistSchema.pre('validate', async function () {
    if (!this.dentistId) {
-     try {
-       this.dentistId = await generateDentistId();
-     } catch (err) {
-       return next(err);
-     }
+     this.dentistId = await generateDentistId();
    }
-   next();
  });
 
 // Indexes for efficient search and uniqueness

@@ -39,13 +39,13 @@ const connectDB = async () => {
     // Attempt connection using the SRV URI; if SRV DNS fails, fall back to a standard non‑SRV URI.
     const attemptConnect = async (uri) => {
       try {
-        return await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+        return await mongoose.connect(uri, { serverSelectionTimeoutMS: 12000 });
       } catch (err) {
         // Detect SRV DNS failure (common error message)
         if (err.message && err.message.includes('querySrv')) {
           console.warn('⚠️ SRV DNS lookup failed, attempting non‑SRV connection');
           const nonSrvUri = uri.replace('+srv', '');
-          return await mongoose.connect(nonSrvUri, { serverSelectionTimeoutMS: 5000 });
+          return await mongoose.connect(nonSrvUri, { serverSelectionTimeoutMS: 12000 });
         }
         throw err;
       }

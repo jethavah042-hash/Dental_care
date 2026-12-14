@@ -148,7 +148,7 @@ const getDentistById = async (identifier, requester) => {
  */
 const updateDentist = async (id, updates) => {
   // Disallow changes to immutable fields – handled by controller validation.
-  const dentist = await Dentist.findByIdAndUpdate(id, updates, { new: true, runValidators: true })
+  const dentist = await Dentist.findByIdAndUpdate(id, updates, { returnDocument: 'after', runValidators: true })
     .populate('userId', 'email role')
     .lean();
   if (!dentist) {
@@ -163,7 +163,7 @@ const updateDentist = async (id, updates) => {
  * Activate / deactivate dentist (soft delete).
  */
 const updateDentistStatus = async (id, isActive) => {
-  const dentist = await Dentist.findByIdAndUpdate(id, { isActive }, { new: true }).lean();
+  const dentist = await Dentist.findByIdAndUpdate(id, { isActive }, { returnDocument: 'after' }).lean();
   if (!dentist) {
     const err = new Error('Dentist not found');
     err.statusCode = 404;

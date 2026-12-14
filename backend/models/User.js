@@ -132,16 +132,11 @@ userSchema.index({ isActive: 1 });
 // ─── Pre-save Hook: Password Hashing ─────────────────────────────────────────
 // Password ત્યારે જ hash થાય જ્યારે modify થઈ હોય
 // (profile update વખતે unnecessary re-hash ટાળવા)
-userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return next();
+userSchema.pre("save", async function () {
+  if (!this.isModified("password")) return;
 
-  try {
-    const saltRounds = 12; // higher = more secure but slower
-    this.password = await bcrypt.hash(this.password, saltRounds);
-    next();
-  } catch (error) {
-    next(error);
-  }
+  const saltRounds = 12; // higher = more secure but slower
+  this.password = await bcrypt.hash(this.password, saltRounds);
 });
 
 // ─── Instance Method: Password Comparison ────────────────────────────────────

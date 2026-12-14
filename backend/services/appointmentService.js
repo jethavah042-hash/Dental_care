@@ -244,7 +244,7 @@ async function createAppointment(body, user, options = {}) {
       const currentService = await DentalService.findOneAndUpdate(
         { _id: body.dentalServiceId, isActive: true },
         { $inc: { bookingGuardVersion: 1 } },
-        { new: true, session }
+        { returnDocument: 'after', session }
       );
       if (!currentService || !currentService.isActive) {
         const err = new Error('Selected dental service is inactive or no longer available.');
@@ -253,7 +253,7 @@ async function createAppointment(body, user, options = {}) {
       const currentCategory = await ServiceCategory.findOneAndUpdate(
         { _id: currentService.categoryId, isActive: true },
         { $inc: { bookingGuardVersion: 1 } },
-        { new: true, session }
+        { returnDocument: 'after', session }
       );
       if (!currentCategory || !currentCategory.isActive) {
         const err = new Error('The category of the selected service is inactive.');
@@ -494,7 +494,7 @@ async function rescheduleAppointment(id, body, user) {
         $set: { appointmentDate: moment.tz(appointmentDate, "YYYY-MM-DD", CLINIC_TZ).startOf("day").utc().toDate(), startTime: newStartUTC, endTime: newEndUTC },
         $push: { rescheduleHistory: { previousDate: apt.appointmentDate, previousStartTime: apt.startTime, previousEndTime: apt.endTime, changedBy: user._id } },
       },
-      { new: true, session }
+      { returnDocument: 'after', session }
     );
 
     // Release old reservation
@@ -546,7 +546,7 @@ async function cancelAppointment(id, body, user) {
     updated = await Appointment.findByIdAndUpdate(
       apt._id,
       { $set: { status: "cancelled", cancellationReason, cancelledBy: user._id, cancelledAt: new Date() } },
-      { new: true, session }
+      { returnDocument: 'after', session }
     );
     await AppointmentSlotReservation.deleteOne({ appointmentId: apt._id }, { session });
     await session.commitTransaction();
@@ -589,7 +589,7 @@ async function updateAppointmentStatus(id, body, user) {
   let updated;
   try {
     session.startTransaction();
-    updated = await Appointment.findByIdAndUpdate(apt._id, { $set: updateSet }, { new: true, session });
+    updated = await Appointment.findByIdAndUpdate(apt._id, { $set: updateSet }, { returnDocument: 'after', session });
     if (["no_show"].includes(status)) {
       await AppointmentSlotReservation.deleteOne({ appointmentId: apt._id }, { session });
     }

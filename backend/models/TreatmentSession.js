@@ -262,6 +262,12 @@ const treatmentSessionSchema = new Schema(
       type: Number,
       default: 0,
     },
+
+    prescriptionGuardVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -331,9 +337,10 @@ async function incrementCounter(
   dbSession
 ) {
   const options = {
-    new: true,
+    returnDocument: 'after',
     upsert: true,
     setDefaultsOnInsert: false,
+    updatePipeline: true,
   };
 
   if (dbSession) {
